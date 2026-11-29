@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Chakra Legends</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--tx:#1d1b18;--mu:#6b665e;--ac:#d9531e;--bd:#ddd6c8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15130f;--card:#201d18;--tx:#f1ece2;--mu:#a39b8d;--bd:#3a352c}}
+:root[data-theme="dark"]{--bg:#15130f;--card:#201d18;--tx:#f1ece2;--mu:#a39b8d;--bd:#3a352c}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
+.w{max-width:520px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 8px}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 12px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:disabled{opacity:.4}
+input,select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.row>*{flex:1 1 40%}
+.bar{height:10px;border-radius:6px;background:var(--bd);overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%}
+.mu{color:var(--mu);font-size:13px}#log{height:90px;overflow:auto;font-size:13px;color:var(--mu)}
+svg{width:100%;max-height:200px}.tag{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);font-size:12px;margin:2px}
+</style></head><body><div class="w" id="app"></div>
+<script>
+const N={
+Fire:["#e8531c","Fireball Jutsu|10|22","Phoenix Flower|14|30","Dragon Flame|20|44","Great Annihilation|34|75","Ember Burst|12|26","Flame Whip|18|38"],
+Wind:["#58b7a3","Wind Blade|8|18","Vacuum Wave|14|30","Rasenshuriken Style|22|50","Great Gale|34|72","Cutting Gale|11|24","Cyclone Shroud|18|40"],
+Lightning:["#e6c619","Chidori Current|10|24","Lightning Beast|16|34","Kirin Strike|26|58","Thunder Dragon|36|78","Spark Chain|12|28","Thunderclap|20|42"],
+Earth:["#a47b4a","Mud Wall Slam|8|16","Earth Spikes|14|30","Rock Golem|22|48","Mountain Crush|34|72","Stone Fist|11|22","Quake Step|18|38"],
+Water:["#3d8fd9","Water Bullet|8|17","Water Dragon|16|34","Great Waterfall|24|52","Tidal Prison|34|70","Tide Slash|11|24","Mist Veil|17|36"],
+Wood:["#4f9a3c","Root Snare|10|20","Deep Forest|16|34","Wood Dragon|24|54","Verdant Realm|36|80","Thorn Whip|11|24","Bloom Burst|18|40"],
+Ice:["#8fd3ee","Frost Needles|10|20","Mirror Prison|16|32","Ice Dragon|24|52","Absolute Freeze|34|74","Snow Lance|11|23","Glacier Wall|18|38"],
+Lava:["#d4351c","Magma Bolt|10|22","Lava Wall|16|34","Molten Dragon|24|54","Volcano Fall|36|82","Ember Rain|12|27","Magma Surge|19|40"],
+Storm:["#7a6fe0","Storm Lash|10|22","Thunderhead|16|34","Cyclone Spear|26|58","Tempest God|38|85","Static Veil|12|26","Gust Cannon|19|42"],
+"Yin-Yang":["#9b59b6","Spirit Bind|10|22","Creation Seal|16|34","Truth Seeker Orbs|26|58","Six Paths Judgment|40|95","Soul Pulse|12|26","Balance Burst|19|42"]};
+const CLANS={Uchiha:"Sharingan awakens at Lv 3; Rinnegan at Lv 10",Uzumaki:"+30 max chakra, regen bonus",Senju:"+25 max HP, Wood affinity",Hyuga:"Gentle strikes ignore 20% defense",Nara:"Shadow bind: 25% enemy stun"};
+const FOES=["Rogue Ninja","Mist Assassin","Puppet Master","Rock Giant","Shadow Beast","Masked Rival","Tailed Beast"];
+const HAIR=["#1a1a1a","#e6b422","#c0392b","#f2f2f2","#5b3a29","#3d5afe"],OUT=["#e8731c","#2c3e50","#6c3483","#1e8449","#922b21","#34495e"];
+let S=null,B=null,store=null,uid=null,mode="local";
+const $=s=>document.querySelector(s),rnd=a=>a[Math.floor(Math.random()*a.length)];
+const nat=()=>Object.keys(N);
+const need=l=>40+l*30,maxHP=s=>80+s.lvl*12+(s.clan=="Senju"?25*cf(s):0)+((s.cl||1)-1)*5,maxCH=s=>60+s.lvl*6+(s.clan=="Uzumaki"?30*cf(s):0)+((s.cl||1)-1)*3;
+const eye=s=>s.lvl>=10&&s.clan=="Uchiha"?"rin":s.lvl>=3&&s.clan=="Uchiha"?"sha":s.clan=="Hyuga"?"bya":"none";
+const OUTFITS=[{n:"Your own colors",p:0},
+{n:"Shadow Cloak",p:120,b:"#222233",t:"#5b2a86",x:"cape"},{n:"Crimson Veil",p:100,b:"#8e1b1b",t:"#1b1b1b",x:"mask"},
+{n:"Sage Robe",p:200,b:"#2e7d4f",t:"#e8d28a",x:"robe"},{n:"Storm Armor",p:220,b:"#34495e",t:"#7a6fe0",x:"armor"},
+{n:"Golden Champion",p:150,b:"#d4a017",t:"#ffffff",x:"scarf"},{n:"Frost Mantle",p:180,b:"#cfe9f5",t:"#4a90b8",x:"cape"},
+{n:"Ember Hood",p:160,b:"#c0392b",t:"#2b2b2b",x:"hood"},{n:"Moonlight Kimono",p:240,b:"#e8e4f8",t:"#6c3483",x:"robe"},
+{n:"Forest Ranger",p:140,b:"#2f6b3a",t:"#6b4a2a",x:"cape"},{n:"Thunder Gi",p:130,b:"#f1c40f",t:"#1b1b1b",x:"scarf"},
+{n:"Desert Wanderer",p:110,b:"#b88a4a",t:"#7a5a2a",x:"hood"},{n:"Void Walker",p:300,b:"#111111",t:"#9b59b6",x:"robe"},
+{n:"Iron Guardian",p:260,b:"#6b7280",t:"#1f2937",x:"armor"},{n:"Sea Breeze",p:120,b:"#2a8fbd",t:"#e8f6ff",x:"mask"},
+{n:"Warlord Plate",p:320,b:"#7b1e1e",t:"#2b2b2b",x:"armor"},{n:"Ronin Cloak",p:150,b:"#5a5a5a",t:"#2b2b2b",x:"cape"},{n:"Night Stalker",p:170,b:"#14141f",t:"#3a3a5a",x:"hood"},
+{n:"Blossom Robe",p:210,b:"#f4b6c2",t:"#8e3b52",x:"robe"},{n:"Dragon Scale",p:280,b:"#1f6b4a",t:"#d4a017",x:"armor"},{n:"Solar Monk",p:230,b:"#f39c12",t:"#7a4a10",x:"robe"},
+{n:"Glacier Guard",p:240,b:"#a9d6e8",t:"#3b6e8c",x:"armor"},{n:"Ashen Wraith",p:200,b:"#3a3a3a",t:"#c0392b",x:"cape"},{n:"Tide Warden",p:140,b:"#1f5f8b",t:"#9fd8ef",x:"scarf"},{n:"Royal Violet",p:320,b:"#5b2a86",t:"#e8d28a",x:"robe"}];
+const BEASTS=[{n:"Dunewraith",c:"#c9a24a"},{n:"Cinder Panther",c:"#e8531c"},{n:"Tidal Tortoise",c:"#3d8fd9"},{n:"Ash Titan",c:"#8a8f98"},{n:"Gale Stallion",c:"#58b7a3"},{n:"Mist Slug",c:"#9ab87a"},{n:"Sunwing Beetle",c:"#e6c619"},{n:"Storm Bull",c:"#7a6fe0"},{n:"Ninetail Sovereign",c:"#f08a24"}];
+const bCost=i=>20+6*(i+1),bDmg=i=>40+14*(i+1);
+function fig(s,sm){const e=eye(s),ec=e=="sha"?"#c01616":e=="rin"?"#b48be0":e=="bya"?"#e8e4f8":"#222",o=s.outfit>0?OUTFITS[s.outfit]:null,b=o?o.b:s.out,t=o?o.t:"#2b2b2b",x=o?o.x:"",nc=N[s.nat]?N[s.nat][0]:"#888",sk="#f2c9a0";
+const hair=[`M56 66 Q54 18 100 20 Q146 18 144 66 L134 44 L124 62 L112 36 L100 60 L88 36 L76 62 L66 44Z`,`M56 74 Q52 20 100 20 Q148 20 144 74 L152 140 L130 104 L128 56 L72 56 L70 104 L48 140Z`,`M58 64 Q60 22 100 24 Q140 22 142 64 Q122 44 100 48 Q78 44 58 64Z`][s.style||0];
+return `<svg viewBox="0 0 200 220"><ellipse cx="100" cy="212" rx="52" ry="6" fill="#0003"/>
+${x=="cape"?`<path d="M54 100 L34 208 L166 208 L146 100Z" fill="${t}"/>`:""}${x=="hood"?`<circle cx="100" cy="66" r="47" fill="${t}"/>`:""}
+<rect x="76" y="168" width="20" height="40" rx="7" fill="#2b2b2b"/><rect x="104" y="168" width="20" height="40" rx="7" fill="#2b2b2b"/><rect x="72" y="200" width="26" height="8" rx="4" fill="#111"/><rect x="102" y="200" width="26" height="8" rx="4" fill="#111"/>
+${x=="robe"?`<path d="M58 102 L44 206 L156 206 L142 102Z" fill="${b}"/><path d="M100 102 L156 206 L142 102Z" fill="#000" opacity=".12"/><path d="M88 102 L100 150 L112 102Z" fill="${t}"/>`:`<path d="M60 104 Q100 94 140 104 L136 178 L64 178Z" fill="${b}"/><path d="M100 98 L140 104 L136 178 L100 178Z" fill="#000" opacity=".12"/><rect x="64" y="150" width="72" height="9" fill="${t}"/>`}
+<path d="M62 108 L36 152 L50 160 L74 126Z" fill="${b}"/><path d="M138 108 L164 152 L150 160 L126 126Z" fill="${b}"/><circle cx="43" cy="158" r="8" fill="${sk}"/><circle cx="157" cy="158" r="8" fill="${sk}"/>
+${x=="armor"?`<circle cx="62" cy="108" r="13" fill="${t}"/><circle cx="138" cy="108" r="13" fill="${t}"/><rect x="72" y="110" width="56" height="36" rx="9" fill="${t}" opacity=".9"/>`:""}
+${x=="scarf"?`<path d="M68 102 Q100 122 132 102 L132 118 Q100 136 68 118Z" fill="${t}"/><path d="M122 114 L150 160 L134 162 L114 128Z" fill="${t}"/>`:""}
+<rect x="90" y="92" width="20" height="14" fill="${sk}"/><circle cx="100" cy="68" r="38" fill="${sk}"/><circle cx="100" cy="68" r="38" fill="none" stroke="#0002"/>
+<path d="${hair}" fill="${s.hair}"/><path d="${hair}" fill="#000" opacity=".1" transform="translate(3,3)"/>
+<rect x="62" y="52" width="76" height="13" rx="3" fill="#2f4a78"/><rect x="87" y="53" width="26" height="11" rx="2" fill="#cfd5de"/>
+<ellipse cx="86" cy="77" rx="8" ry="7" fill="#fff"/><ellipse cx="114" cy="77" rx="8" ry="7" fill="#fff"/><circle cx="86" cy="77" r="4.8" fill="${ec}"/><circle cx="114" cy="77" r="4.8" fill="${ec}"/>
+${e=="rin"?'<circle cx="86" cy="77" r="6.5" fill="none" stroke="#7a4fb0"/><circle cx="86" cy="77" r="3" fill="none" stroke="#7a4fb0"/><circle cx="114" cy="77" r="6.5" fill="none" stroke="#7a4fb0"/><circle cx="114" cy="77" r="3" fill="none" stroke="#7a4fb0"/>':''}${e=="sha"?'<circle cx="86" cy="77" r="1.7" fill="#000"/><circle cx="114" cy="77" r="1.7" fill="#000"/><circle cx="83" cy="75" r="1.2" fill="#000"/><circle cx="89" cy="79" r="1.2" fill="#000"/>':''}
+<path d="M78 70 Q86 66 94 70M106 70 Q114 66 122 70" stroke="#0007" fill="none" stroke-width="2"/>
+${x=="mask"?`<path d="M64 84 Q100 120 136 84 L136 96 Q100 126 64 96Z" fill="${t}"/>`:`<path d="M90 94 Q100 100 110 94" stroke="#7a3b2a" fill="none" stroke-width="2.2"/>`}
+${sm?"":`<circle cx="100" cy="132" r="13" fill="${nc}" opacity=".9"/><circle cx="100" cy="132" r="6" fill="#fff" opacity=".6"/>`}</svg>`}
+function beastSvg(i){const c=BEASTS[i].c,n=i+1;let tl="";for(let k=0;k<n;k++)tl+=`<path d="M150 125 Q205 ${115-k*7} 222 ${35+k*(105/n)}" stroke="${c}" stroke-width="11" fill="none" stroke-linecap="round" opacity=".85"/>`;
+return `<svg viewBox="0 0 240 190"><ellipse cx="120" cy="100" rx="110" ry="85" fill="${c}" opacity=".15"/>${tl}<rect x="70" y="140" width="16" height="40" rx="6" fill="${c}"/><rect x="120" y="140" width="16" height="40" rx="6" fill="${c}"/><rect x="140" y="140" width="16" height="40" rx="6" fill="${c}"/><ellipse cx="110" cy="128" rx="58" ry="38" fill="${c}"/><ellipse cx="110" cy="140" rx="46" ry="22" fill="#fff" opacity=".18"/>${i==2?`<path d="M62 128 Q110 60 158 128Z" fill="#000" opacity=".35"/>`:""}<circle cx="58" cy="100" r="32" fill="${c}"/><path d="M38 78 L46 40 L64 72Z M64 70 L82 38 L90 76Z" fill="${c}"/>${i==7?`<path d="M44 76 Q20 50 30 30M82 70 Q100 46 92 28" stroke="#eee" stroke-width="7" fill="none"/>`:""}<path d="M42 96 L58 92M64 92 L78 96" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M46 116 L52 126 L58 116 M62 116 L68 126 L74 116" fill="#fff"/></svg>`}
+// ===== PASTE YOUR FIREBASE CONFIG HERE (Firebase console > Project settings > Your apps) =====
+const firebaseConfig={apiKey:"AIzaSyDTzP2pWr_HGfqujEWUJsSM0vQ1xZC-l_w",authDomain:"chakra-legends-1.firebaseapp.com",projectId:"chakra-legends-1",storageBucket:"chakra-legends-1.firebasestorage.app",messagingSenderId:"598554524069",appId:"1:598554524069:web:adbdb58963f5a93c0b104c"};
+// ===========================================================================================
+let fdb,fauth;
+function login(a,msg){a.innerHTML=`<h1>🍥 Chakra Legends</h1><div class="card"><h2>Sign in to play</h2><div class="mu">Sign up or log in with your Gmail. Your progress is saved to your account and will be there every time you log in.</div><button class="p" id="g" style="width:100%;margin-top:10px">Continue with Google</button><div class="mu" id="er" style="margin-top:8px">${msg||""}</div></div>`;
+$("#g").onclick=()=>fauth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>$("#er").textContent=e.message)}
+async function init(){
+ const a=$("#app");
+ if(firebaseConfig.apiKey.startsWith("PASTE")){a.innerHTML='<div class="card"><h2>Setup needed</h2>Paste your Firebase config into the code (near the top of the script).</div>';return}
+ firebase.initializeApp(firebaseConfig);fauth=firebase.auth();fdb=firebase.firestore();
+ fauth.onAuthStateChanged(async u=>{
+  if(!u){uid=null;S=null;B=null;return login(a)}
+  uid=u.uid;mode="cloud";
+  try{const x=await fdb.collection("saves").doc(uid).get();S=x.exists?x.data():null}catch(e){S=null}
+  render()})}
+async function save(){try{if(uid){if(S)await fdb.collection("saves").doc(uid).set(JSON.parse(JSON.stringify(S)));else await fdb.collection("saves").doc(uid).delete()}}catch(e){}}
+let V="home";
+function render(){const a=$("#app");if(!S)return create(a);mig();if(B)return battle(a);if(V=="store")return shop(a);if(V=="up")return upg(a);if(V=="online")return online(a);home(a)}
+function create(a,d){const ed=!!S;d=d||{name:"",clan:"Uzumaki",hair:HAIR[1],out:OUT[0],style:0};
+a.innerHTML=`<h1>🍥 Chakra Legends</h1><div class="card"><h2>${ed?"Customize your shinobi":"Create your shinobi"}</h2>${fig({...d,nat:"Fire",lvl:1,outfit:ed?S.outfit:0})}
+<input id="nm" placeholder="Ninja name" value="${d.name}" maxlength="16">
+<div class="row"><select id="cl" ${ed?"disabled":""}>${Object.keys(CLANS).map(c=>`<option ${c==d.clan?'selected':''}>${c}</option>`)}</select></div><div class="mu">${CLANS[d.clan]}</div>
+<div class="mu">Hair style</div><div class="row">${["Spiky","Long","Short"].map((n,i)=>`<button data-s="${i}" style="${d.style==i?'border-color:var(--ac)':''}">${n}</button>`).join("")}</div>
+<div class="mu">Hair color</div><div class="row">${HAIR.map(c=>`<button data-h="${c}" style="background:${c};flex:0 0 36px;height:30px"></button>`).join("")}</div>
+<div class="mu">Outfit color (free outfits are in the Store)</div><div class="row">${OUT.map(c=>`<button data-o="${c}" style="background:${c};flex:0 0 36px;height:30px"></button>`).join("")}</div>
+<button class="p" id="go" style="width:100%;margin-top:8px">${ed?"Save look":"Awaken my random Chakra Nature 🎲"}</button>${ed?'<button id="cn" style="width:100%;margin-top:8px">Cancel</button>':''}</div>`;
+const re=()=>{d.name=$("#nm").value;d.clan=$("#cl").value};
+$("#cl").onchange=()=>{re();create(a,d)};
+a.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{re();d.style=+b.dataset.s;create(a,d)});
+a.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{re();d.hair=b.dataset.h;create(a,d)});
+a.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{re();d.out=b.dataset.o;create(a,d)});
+if(ed)$("#cn").onclick=render;
+$("#go").onclick=async()=>{re();if(ed){Object.assign(S,{name:d.name||S.name,hair:d.hair,out:d.out,style:d.style})}else{let n=rnd(nat());if(d.clan=="Senju"&&Math.random()<.5)n="Wood";
+S={name:d.name||"Nameless",clan:d.clan,hair:d.hair,out:d.out,style:d.style,nat:n,lvl:1,xp:0,wins:0,coins:50,outfit:0,owned:[0],beasts:[],beast:-1,jset:{[n]:rollJ(n)}}}await save();render()}}
+function home(a){const n=S.nat,c=N[n][0],e=eye(S);
+const u=JL(n).map((j,i)=>{const nm=j.split("|")[0],un=S.lvl>=i*2+1;return `<div class="tag" style="opacity:${un?1:.4}">${un?"✔":"🔒 Lv"+(i*2+1)} ${nm} · ${S.up[n].j[i]}</div>`}).join("");
+a.innerHTML=`<h1>🍥 ${S.name} <span class="mu">of the ${S.clan}</span></h1>
+<div class="card">${fig(S)}<div><span class="tag" style="border-color:${c}">Nature: ${n}</span><span class="tag">Lv ${S.lvl}</span><span class="tag">🪙 ${S.coins||0}</span><span class="tag">Wins ${S.wins}</span>${e=="sha"?'<span class="tag">Sharingan 👁</span>':''}${e=="rin"?'<span class="tag">Rinnegan 🌀</span>':''}${e=="bya"?'<span class="tag">Byakugan</span>':''}${maxed(S)?'<span class="tag">👑 Fully upgraded</span>':''}${S.beast>=0?`<span class="tag">🐾 ${BEASTS[S.beast].n}</span>`:''}</div>
+<div class="mu">XP ${S.xp}/${need(S.lvl)}</div><div class="bar"><i style="width:${100*S.xp/need(S.lvl)}%;background:${c}"></i></div>
+<h2>Jutsu mastery</h2>${u}<div class="mu">Clan: ${CLANS[S.clan]}. Spend skill points in Upgrades. Fully upgrade your clan, nature and all 10 jutsu (level 10) to unlock summoning: Gedo Statue and Spirit Beasts.</div></div>
+<button class="p" id="b" style="width:100%">⚔ Battle (practice)</button>
+<button class="p" id="ol" style="width:100%;margin-top:8px;background:#2b6fd6;border-color:#2b6fd6">🌐 Online arena</button>
+<div class="row"><button id="up">⬆ Upgrades</button><button id="st">🛍 Store</button><button id="mu">🎵 Music</button><button id="lw">⚡ Low-end: ${LOW?"ON":"OFF"}</button><button id="rt">Customize</button><button id="rr">Reset</button></div>
+<div class="mu">☁ Saved to your Google account <button id="lo" style="padding:3px 8px;margin-left:6px">Log out</button></div>`;
+$("#b").onclick=()=>{const f=rnd(FOES),h=50+S.lvl*22;B={f,eh:h,em:h,hp:maxHP(S),ch:maxCH(S),log:["A "+f+" appears!"],busy:0,over:0,look:{name:f,hair:rnd(HAIR),out:rnd(OUT),style:Math.random()*3|0,outfit:0,clan:"Nara",lvl:1,nat:rnd(nat())}};render()};
+$("#ol").onclick=()=>{V="online";render()};$("#up").onclick=()=>{V="up";render()};$("#st").onclick=()=>{V="store";render()};$("#mu").onclick=music;$("#lw").onclick=()=>{LOW=!LOW;try{localStorage.setItem("cl_low",LOW?"1":"0")}catch(e){}render()};
+$("#lo").onclick=()=>fauth.signOut();$("#rt").onclick=()=>create(a,{name:S.name,clan:S.clan,hair:S.hair,out:S.out,style:S.style||0});
+$("#rr").onclick=async()=>{if(confirm("Delete this character?")){S=null;await save();render()}}}
+function shop(a){S.owned=S.owned||[0];S.beasts=S.beasts||[];
+a.innerHTML=`<h1>🛍 Store</h1><div class="mu">🪙 ${S.coins||0} coins. Win battles to earn more.</div>
+<div class="card"><h2>Outfits</h2>${OUTFITS.map((o,i)=>{const own=S.owned.includes(i);return `<div class="row" style="align-items:center;flex-wrap:nowrap"><div style="flex:0 0 64px">${fig({...S,outfit:i},1)}</div><div style="flex:1"><b>${o.n}</b><div class="mu">${own?"Owned":"🪙 "+o.p}</div></div><button data-o="${i}" ${S.outfit==i?"disabled":""} style="flex:0 0 auto">${S.outfit==i?"Equipped":own?"Equip":"Buy"}</button></div>`}).join("")}</div>
+<div class="card"><h2>Spirit Beasts (summon in battle)</h2>${BEASTS.map((o,i)=>{const own=S.beasts.includes(i);return `<div class="row" style="align-items:center;flex-wrap:nowrap"><div style="flex:0 0 80px">${beastSvg(i)}</div><div style="flex:1"><b>${o.n}</b> · ${i+1} tail${i?"s":""}<div class="mu">${bCost(i)} ch · ${bDmg(i)} dmg · ${own?"Owned":"🪙 "+(i+1)*150}</div></div><button data-b="${i}" ${S.beast==i?"disabled":""} style="flex:0 0 auto">${S.beast==i?"Equipped":own?"Equip":"Buy"}</button></div>`}).join("")}</div>
+<button id="bk" style="width:100%">Back</button>`;
+$("#bk").onclick=()=>{V="home";render()};
+a.querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.o,o=OUTFITS[i];if(!S.owned.includes(i)){if((S.coins||0)<o.p)return alert("Not enough coins");S.coins-=o.p;S.owned.push(i)}S.outfit=i;await save();render()});
+a.querySelectorAll("[data-b]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.b,p=(i+1)*150;if(!S.beasts.includes(i)){if((S.coins||0)<p)return alert("Not enough coins");S.coins-=p;S.beasts.push(i)}S.beast=i;await save();render()})}
+function online(a){a.innerHTML=`<h1>🌐 Online arena</h1><div class="card"><div class="mu">Free-for-all, turn-based. Last shinobi standing wins.</div><button class="p" id="q" style="width:100%;margin-top:8px">Quick match: public room (up to 20)</button><button id="cp" style="width:100%;margin-top:8px">Create private room (up to 6)</button><div class="row"><input id="cd" placeholder="Room code" maxlength="4" style="text-transform:uppercase"><button id="jc">Join</button></div></div><button id="bk" style="width:100%">Back</button>`;
+$("#bk").onclick=()=>{V="home";render()};$("#q").onclick=quick;$("#cp").onclick=()=>mk(false);$("#jc").onclick=()=>joinCode($("#cd").value.trim().toUpperCase())}
+/* ===== SOUND + MUSIC (synthesized, no files) ===== */
+let AC=null,musicOn=false,mt=null;
+function ac(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state=="suspended")AC.resume()}catch(e){}return AC}
+function tone(t,f0,f1,d,v){const c=ac();if(!c)return;const o=c.createOscillator(),g=c.createGain(),n=c.currentTime;o.type=t;o.frequency.setValueAtTime(f0,n);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(c.destination);o.start();o.stop(n+d)}
+let NB=null;
+function noise(d,fq,v){const c=ac();if(!c)return;if(!NB){NB=c.createBuffer(1,c.sampleRate,c.sampleRate);const x=NB.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=NB;f.type="bandpass";f.frequency.value=fq;g.gain.setValueAtTime(v,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+d);s.connect(f);f.connect(g);g.connect(c.destination);s.start();s.stop(c.currentTime+d)}
+const SP={Fire:["sawtooth",300,80,900],Wind:["sine",900,200,3000],Lightning:["square",1500,100,5000],Earth:["square",90,40,200],Water:["sine",500,900,1200],Wood:["triangle",200,500,600],Ice:["triangle",1200,600,4000],Lava:["sawtooth",150,50,500],Storm:["sawtooth",1000,150,2500],"Yin-Yang":["sine",220,880,800]};
+function sfx(n,big){const p=SP[n]||SP.Fire,d=big?.9:.45;tone(p[0],p[1],p[2],d,.25);noise(d,p[3],.35);setTimeout(()=>{tone("square",140,40,.25,.3);noise(.2,300,.3)},big?450:280)}
+function music(){musicOn=!musicOn;clearInterval(mt);if(!musicOn)return;const sc=[293,349,392,440,523,587],bs=[73,87,98,73];let i=0;mt=setInterval(()=>{tone("triangle",sc[Math.random()*6|0],sc[Math.random()*6|0],.5,.05);if(i%4==0)tone("sine",bs[(i/4)%4|0],bs[(i/4)%4|0],1,.08);i++},350)}
+/* ===== ANIMATION ===== */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function anim(mine,col,name,big,nat,beast){
+ const st=$("#stage");if(!st)return;if(LOW){sfx(nat,big);const t0=$(mine?"#foe":"#me");if(t0)t0.animate([{opacity:1},{opacity:.4},{opacity:1}],{duration:200});await wait(260);return}const c=$(mine?"#me":"#foe"),t=$(mine?"#foe":"#me"),dir=mine?1:-1;
+ const fx=document.createElement("div");fx.style.cssText=`position:absolute;top:70px;${mine?'left':'right'}:30%;width:34px;height:34px;border-radius:50%;background:${col};box-shadow:0 0 22px 10px ${col};opacity:0`;st.appendChild(fx);
+ const lb=document.createElement("div");lb.textContent=name;lb.style.cssText="position:absolute;top:6px;left:0;right:0;text-align:center;font-weight:700;color:#fff;text-shadow:0 0 6px #000";st.appendChild(lb);
+ let gs=null;if(name=="Gedo Statue"){gs=document.createElement("div");gs.textContent="⛩";gs.style.cssText="position:absolute;left:0;right:0;top:20px;text-align:center;font-size:120px;color:#8e5bd0;opacity:0";st.appendChild(gs);gs.animate([{opacity:0},{opacity:.9},{opacity:0}],{duration:1100})}
+ sfx(nat,big);
+ let bs=null;if(beast>=0){bs=document.createElement("div");bs.innerHTML=beastSvg(beast);bs.style.cssText="position:absolute;left:20%;width:60%;bottom:0;opacity:0"+(mine?"":";transform:scaleX(-1)");st.appendChild(bs);bs.animate([{opacity:0},{opacity:.95},{opacity:.95},{opacity:0}],{duration:1300})}
+ c.animate([{filter:"none",transform:"scale(1)"},{filter:`drop-shadow(0 0 16px ${col}) brightness(1.3)`,transform:"scale(1.1)"},{filter:"none",transform:"scale(1)"}],{duration:500});
+ await wait(350);
+ const dist=st.clientWidth*.45*dir;
+ fx.animate([{opacity:1,transform:"translateX(0) scale(1)"},{opacity:1,transform:`translateX(${dist}px) scale(${big?4:1.6})`}],{duration:450,fill:"forwards"});
+ await wait(430);
+ t.animate([{transform:"translateX(0)"},{transform:"translateX(-12px)"},{transform:"translateX(12px)"},{transform:"translateX(0)"}],{duration:300});
+ fx.animate([{opacity:1,transform:`translateX(${dist}px) scale(${big?6:3})`},{opacity:0,transform:`translateX(${dist}px) scale(${big?9:5})`}],{duration:350,fill:"forwards"});
+ await wait(big?650:350);fx.remove();lb.remove();if(gs)gs.remove();if(bs)bs.remove()}
+Object.keys(N).forEach(k=>{const p=k=="Yin-Yang"?"Spirit":k;[["Lash",12,28],["Barrage",14,32],["Spear",16,36],["Vortex",20,44],["Fang",24,52],["Nova",28,62]].forEach(x=>N[k].push(`${p} ${x[0]}|${x[1]}|${x[2]}`))});
+let LOW=(()=>{try{const v=localStorage.getItem("cl_low");if(v!==null)return v=="1"}catch(e){}return (navigator.hardwareConcurrency||8)<=4||(navigator.deviceMemory||8)<=2})();
+const dmgOf=j=>+j.split("|")[2];
+const rollJ=n=>Array.from({length:12},(_,i)=>i).sort(()=>Math.random()-.5).slice(0,10).sort((a,b)=>dmgOf(N[n][1+a])-dmgOf(N[n][1+b]));
+const JL=n=>{const p=N[n].slice(1),ix=(S.jset&&S.jset[n])||[0,1,2,3];return ix.map(i=>p[i])};
+const MAXL=10,cf=s=>1+.15*((s.cl||1)-1);
+const mig=()=>{S.up=S.up||{};S.nats=S.nats||[S.nat];if(!S.nats.includes(S.nat))S.nats.push(S.nat);S.nats.forEach(n=>{S.up[n]=S.up[n]||{m:1,j:Array(10).fill(1)};S.up[n].j=S.up[n].j.concat(Array(10).fill(1)).slice(0,10)});S.cl=S.cl||1;S.sp=S.sp||0;S.jset=S.jset||{};S.nats.forEach(n=>{let ix=S.jset[n]||[0,1,2,3];if(ix.length<10){const rest=Array.from({length:12},(_,i)=>i).filter(i=>!ix.includes(i)).sort(()=>Math.random()-.5).slice(0,10-ix.length).sort((a,b)=>dmgOf(N[n][1+a])-dmgOf(N[n][1+b]));ix=ix.concat(rest)}S.jset[n]=ix})};
+const maxed=s=>{const u=s.up[s.nat];return s.cl>=MAXL&&u.m>=MAXL&&u.j.every(x=>x>=MAXL)};
+const jv=(j,i)=>{const u=S.up[S.nat],m=u.m;return[j[0],Math.max(4,Math.round(+j[1]*(1-.03*(m-1)))),Math.round(+j[2]*(1+.12*(u.j[i]-1))*(1+.04*(m-1)))]};
+function upg(a){const n=S.nat,u=S.up[n],c=N[n][0],row=(l,v,id,dis)=>`<div class="row" style="align-items:center;flex-wrap:nowrap"><div style="flex:1"><b>${l}</b><div class="bar"><i style="width:${v*10}%;background:${c}"></i></div></div><div class="mu" style="flex:0 0 40px">${v}/10</div><button data-u="${id}" ${v>=MAXL||S.sp<1||dis?"disabled":""} style="flex:0 0 auto">+1</button></div>`;
+a.innerHTML=`<h1>⬆ Upgrades</h1><div class="card"><b>Skill points: ${S.sp}</b> <span class="mu">(3 per level-up)</span><button id="bsp" style="width:100%;margin-top:6px">Buy 1 point · 🪙 100 (you have ${S.coins||0})</button></div>
+<div class="card"><h2>Your nature: ${n}</h2><div class="mu">Nature and jutsu are random and cannot be chosen. Spinning gives a random nature (it can repeat). Upgrades you made on each nature are kept.</div>${S.nats.map(x=>`<span class="tag" style="${x==n?'border-color:var(--ac)':''}">${x}</span>`).join("")}<button id="sp" style="width:100%;margin-top:8px">🎲 Spin for a random nature · 🪙 200</button></div>
+<div class="card"><h2>${n} nature</h2>${row("Nature mastery (+damage, less chakra cost)",u.m,"m")}${JL(n).map((j,i)=>row(j.split("|")[0]+(S.lvl<i*2+1?" (unlocks Lv "+(i*2+1)+")":""),u.j[i],"j"+i,S.lvl<i*2+1)).join("")}<h2 style="margin-top:12px">Clan: ${S.clan}</h2>${row("Clan mastery (stronger clan powers)",S.cl,"c")}</div>
+<div class="card">${maxed(S)?"👑 <b>Fully upgraded!</b> Gedo Statue and Spirit Beasts are unlocked.":"🔒 Max your clan, this nature and all 10 jutsu (level 10) to unlock summoning."}</div><button id="bk" style="width:100%">Back</button>`;
+$("#bk").onclick=()=>{V="home";render()};
+$("#bsp").onclick=async()=>{if((S.coins||0)<100)return alert("Not enough coins");S.coins-=100;S.sp++;await save();render()};
+$("#sp").onclick=async()=>{if((S.coins||0)<200)return alert("Not enough coins");const x=rnd(nat());S.coins-=200;if(!S.nats.includes(x)){S.nats.push(x);S.up[x]={m:1,j:Array(10).fill(1)};S.jset[x]=rollJ(x)}const same=S.nat==x;S.nat=x;await save();alert(same?"Same nature again: "+x:"Your new nature: "+x+"!");render()};
+a.querySelectorAll("[data-u]").forEach(b=>b.onclick=async()=>{const k=b.dataset.u;if(S.sp<1)return;if(k=="m"&&u.m<MAXL)u.m++;else if(k=="c"&&S.cl<MAXL)S.cl++;else if(k[0]=="j"&&u.j[+k[1]]<MAXL)u.j[+k[1]]++;else return;S.sp--;await save();render()})}
+
+/* ===== BATTLE ===== */
+const R=()=>fdb.collection("rooms");
+const pick=(k,js)=>k=="g"?["Gedo Statue",60,140,1]:k=="s"?["Summon "+BEASTS[S.beast].n,bCost(S.beast),bDmg(S.beast),2,S.beast]:k=="r"?null:js[+k];
+const pl=()=>({uid,name:S.name,hair:S.hair,out:S.out,style:S.style||0,outfit:S.outfit||0,clan:S.clan,cl:S.cl,nat:S.nat,lvl:S.lvl,hp:maxHP(S),mh:maxHP(S),ch:maxCH(S),mc:maxCH(S)});
+const alive=r=>r.players.filter(p=>p.hp>0);
+function adv(r,move){const al=alive(r);r.winner=r.winner||"";if(al.length<=1){r.status="done";r.winner=al[0]?al[0].uid:"";return}
+ if(move){let i=r.turn;do{i=(i+1)%r.players.length}while(r.players[i].hp<=0);r.turn=i;r.tt=Date.now()}}
+const upd=r=>({players:r.players,turn:r.turn,tt:r.tt,status:r.status,winner:r.winner||"",seq:r.seq,last:r.last,host:r.host});
+function view(){
+ if(B.pvp){const r=B.room;if(!r||r.status=="waiting")return{wait:1,r};
+  const m=r.players.find(p=>p.uid==uid),opp=r.players.filter(p=>p.uid!=uid&&p.hp>0),f=opp.find(p=>p.uid==B.tgt)||opp[0]||r.players.find(p=>p.uid!=uid);
+  return{r,me:m,foe:f,opp,can:r.status=="fight"&&r.players[r.turn].uid==uid&&m.hp>0,over:r.status=="done"?(r.winner==uid?1:2):0}}
+ return{me:{hp:B.hp,ch:B.ch,mh:maxHP(S),mc:maxCH(S)},foe:{...B.look,hp:B.eh,mh:B.em},can:!B.over,over:B.over}}
+function battle(a){const v=view();
+ if(v.wait){const r=v.r||{players:[]};a.innerHTML=`<h1>🌐 Lobby ${r.pub?"(public)":"(private)"}</h1><div class="card">${r.code?`Room code: <b style="font-size:20px">${r.code}</b><div class="mu">Share it with friends (max ${r.max}).</div>`:"Joining…"}<h2 style="margin-top:10px">Players ${r.players.length}/${r.max||""}</h2>${r.players.map(p=>`<div class="tag">${p.name} · ${p.nat}</div>`).join("")}</div>${r.host==uid&&r.players.length>=2?'<button class="p" id="sr" style="width:100%;margin-bottom:8px">Start fight</button>':'<div class="mu">Waiting for the host to start (needs 2+ players).</div>'}<button id="lv" style="width:100%">Leave</button>`;
+  if($("#sr"))$("#sr").onclick=async()=>{try{await R().doc(B.id).update({status:"fight",turn:0,tt:Date.now()})}catch(e){}};$("#lv").onclick=leave;return}
+ const c=N[S.nat][0],js=JL(S.nat).map((j,i)=>jv(j.split("|"),i)),f=v.foe,m=v.me,bar=(l,x,y,col)=>`<div class="mu">${l} ${x}/${y}</div><div class="bar"><i style="width:${100*x/y}%;background:${col}"></i></div>`;
+ const turn=B.pvp?v.r.players[v.r.turn]:null,idle=B.pvp&&v.r.status=="fight"&&Date.now()-v.r.tt>30000;
+ a.innerHTML=`<h1>⚔ ${B.pvp?"Arena · "+alive(v.r).length+" alive":"vs "+f.name}</h1><div class="card"><div id="stage" style="position:relative;height:200px;overflow:hidden;border-radius:12px;background:linear-gradient(#2b3a67,#6d5a8a 60%,#3b2f2f 60%)"><div id="me" style="position:absolute;left:2%;bottom:0;width:40%">${fig(S)}</div><div id="foe" style="position:absolute;right:2%;bottom:0;width:40%"><div style="transform:scaleX(-1)">${fig(f)}</div></div></div>
+ ${bar("You HP",m.hp,m.mh,"#3a9a4a")}${bar("Chakra",m.ch,m.mc,c)}${bar(f.name+" HP",f.hp,f.mh,"#c0392b")}
+ ${B.pvp?`<div class="mu">Target:</div><div class="row">${v.opp.map(p=>`<button data-t="${p.uid}" style="${p.uid==f.uid?'border-color:'+c:''}">${p.name} ${p.hp}</button>`).join("")}</div>`:""}
+ <div id="log">${B.log.slice(-6).reverse().map(l=>`<div>${l}</div>`).join("")}</div></div>
+ ${v.over?`<div class="card"><b>${v.over==1?"🏆 Victory!":"💀 Defeat"}</b></div><button class="p" id="x" style="width:100%">Continue</button>`:
+ !v.can?`<div class="card mu">${m.hp<=0?"You are out. Spectating…":(turn?turn.name:"Opponent")+"'s turn…"}</div>${idle?'<button id="sk" style="width:100%;margin-bottom:8px">Skip idle player</button>':''}<button id="lv" style="width:100%">Forfeit</button>`:
+ `<div class="row">${js.map((j,i)=>`<button ${S.lvl<i*2+1||m.ch<+j[1]?'disabled':''} data-j="${i}">${j[0]}<br><span class="mu">${j[1]} ch · ${j[2]} dmg</span></button>`).join("")}${maxed(S)?`<button data-j="g" ${m.ch<60?'disabled':''} style="border-color:${c}">⛩ Gedo Statue<br><span class="mu">60 ch · 140 dmg</span></button>`:''}${S.beast>=0&&maxed(S)?`<button data-j="s" ${m.ch<bCost(S.beast)?'disabled':''} style="border-color:${BEASTS[S.beast].c}">🐾 ${BEASTS[S.beast].n}<br><span class="mu">${bCost(S.beast)} ch · ${bDmg(S.beast)} dmg</span></button>`:''}<button data-j="r">Focus (+20 chakra)</button><button id="lv">${B.pvp?"Forfeit":"Run away"}</button></div>`}`;
+ if(v.over){$("#x").onclick=finish;return}
+ if($("#lv"))$("#lv").onclick=leave;if($("#sk"))$("#sk").onclick=skip;
+ a.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{B.tgt=b.dataset.t;render()});
+ a.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>act(b.dataset.j,js))}
+async function finish(){if(B.unsub)B.unsub();if(!B.pvp&&B.over==1){S.wins++;S.coins=(S.coins||0)+20+S.lvl*2;S.xp+=30+B.em/2|0;lvl()}B=null;await save();render()}
+function lvl(){while(S.xp>=need(S.lvl)){S.xp-=need(S.lvl);S.lvl++;S.sp=(S.sp||0)+3}}
+async function leave(){const b=B;if(!b)return;if(b.unsub)b.unsub();
+ try{if(b.pvp&&b.room)await fdb.runTransaction(async t=>{const ref=R().doc(b.id),d=await t.get(ref);if(!d.exists)return;const r=d.data();
+  if(r.status=="waiting"){r.players=r.players.filter(p=>p.uid!=uid);if(!r.players.length){t.delete(ref);return}t.update(ref,{players:r.players,host:r.players[0].uid})}
+  else if(r.status=="fight"){const me=r.players.find(p=>p.uid==uid);if(me&&me.hp>0){const mine=r.players[r.turn].uid==uid;me.hp=0;adv(r,mine);t.update(ref,upd(r))}}})}catch(e){}
+ B=null;render()}
+async function skip(){try{await fdb.runTransaction(async t=>{const ref=R().doc(B.id),d=await t.get(ref),r=d.data();if(r.status!="fight"||Date.now()-r.tt<30000)return;r.last={by:"",tg:"",txt:r.players[r.turn].name+" was too slow — turn skipped.",name:"",col:"",nat:"",big:false,beast:-1};r.seq++;adv(r,true);t.update(ref,upd(r))})}catch(e){}}
+async function act(k,js){if(B.busy)return;B.busy=1;if(B.pvp){await pvpAct(k,js);return}
+ const col=N[S.nat][0],j=pick(k,js),L=B.log;
+ if(j){if(B.ch<+j[1]){B.busy=0;return}B.ch-=+j[1];const dm=+j[2]+(Math.random()*6|0)+(S.clan=="Hyuga"?4*cf(S):0);await anim(1,j[4]>=0&&j[3]==2?BEASTS[j[4]].c:col,j[0],!!j[3]||k=="9",S.nat,j[3]==2?j[4]:-1);B.eh=Math.max(0,B.eh-dm);L.push(`${j[0]} hits for ${dm}!`)}
+ else{B.ch=Math.min(maxCH(S),B.ch+20);L.push("You gather chakra.")}
+ if(B.eh<=0){L.push("Victory!");B.over=1;B.busy=0;return render()}
+ if(S.clan=="Nara"&&Math.random()<.25+.015*(S.cl-1)){L.push("Shadow bind! Foe is stunned.");B.busy=0;return render()}
+ const fn=B.look.nat,e=eye(S);await anim(0,N[fn][0],N[fn][1].split("|")[0],0,fn,-1);
+ if(e=="sha"&&Math.random()<.25+.015*(S.cl-1))L.push("Sharingan reads the attack — dodged!");
+ else{let d=6+Math.random()*10+S.lvl*2|0;if(e=="rin"&&Math.random()<.3+.015*(S.cl-1)){d=0;L.push("Rinnegan absorbs the blow!")}else L.push(`${B.look.name} strikes you for ${d}.`);B.hp=Math.max(0,B.hp-d)}
+ if(B.hp<=0){L.push("You fall...");B.over=2}
+ B.busy=0;render()}
+/* ===== ONLINE ROOMS (private max 6, public max 20) ===== */
+async function pvpAct(k,js){const j=pick(k,js);
+ try{await fdb.runTransaction(async t=>{const ref=R().doc(B.id),d=await t.get(ref),r=d.data();if(r.status!="fight"||r.players[r.turn].uid!=uid)return;
+  const me=r.players[r.turn];let tg=r.players.find(p=>p.uid==B.tgt&&p.hp>0&&p.uid!=uid)||r.players.find(p=>p.uid!=uid&&p.hp>0);
+  let last={by:uid,tg:"",txt:"",name:"",col:"",nat:"",big:false,beast:-1};
+  if(!j){me.ch=Math.min(me.mc,me.ch+20);last.txt=`${me.name} gathers chakra.`}
+  else{if(me.ch<+j[1]||!tg)return;me.ch-=+j[1];let dm=+j[2]+(Math.random()*6|0)+(me.clan=="Hyuga"?4*cf(me):0),tx=`${me.name} used ${j[0]} on ${tg.name} for `;const e=eye(tg);
+   if(e=="sha"&&Math.random()<.25+.015*((tg.cl||1)-1)){dm=0;tx=`${tg.name}'s Sharingan dodged ${j[0]}!`}else if(e=="rin"&&Math.random()<.3+.015*((tg.cl||1)-1)){dm=0;tx=`${tg.name}'s Rinnegan absorbed ${j[0]}!`}else tx+=dm+"!";
+   tg.hp=Math.max(0,tg.hp-dm);last={by:uid,tg:tg.uid,txt:tx,name:j[0],col:j[3]==2?BEASTS[j[4]].c:N[me.nat][0],nat:me.nat,big:!!j[3]||k=="9",beast:j[3]==2?j[4]:-1}}
+  r.last=last;r.seq++;adv(r,true);t.update(ref,upd(r))})}catch(e){}
+ if(B)B.busy=0}
+async function pvpHandle(r){if(!B)return;B.room=r;
+ if(r.seq>B.seen){B.seen=r.seq;const l=r.last;if(l.txt)B.log.push(l.txt);
+  if(l.name){if(l.by==uid||l.tg==uid){B.tgt=l.by==uid?l.tg:l.by;render();await wait(60);await anim(l.by==uid,l.col,l.name,l.big,l.nat,l.beast)}else sfx(l.nat,l.big)}}
+ if(!B)return;
+ if(r.status=="done"&&!B.claimed){B.claimed=1;if(r.winner==uid){S.wins++;S.coins=(S.coins||0)+60;S.xp+=50+S.lvl*5}else{S.coins=(S.coins||0)+15;S.xp+=15}lvl();await save()}
+ render()}
+function enter(id){B={pvp:1,id,log:["Joined room."],busy:0,seen:0,tgt:""};V="home";render();B.unsub=R().doc(id).onSnapshot(d=>{if(d.exists&&B)B.q=(B.q||Promise.resolve()).then(()=>pvpHandle(d.data()))})}
+async function mk(pub){const code=Array.from({length:4},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.random()*24|0]).join("");
+ try{const ref=await R().add({status:"waiting",pub,max:pub?20:6,code,host:uid,t:Date.now(),tt:0,seq:0,turn:0,players:[pl()],last:{by:"",tg:"",txt:"",name:"",col:"",nat:"",big:false,beast:-1},winner:""});enter(ref.id)}catch(e){alert("Could not create room: "+e.message)}}
+async function joinDoc(ref){return fdb.runTransaction(async t=>{const x=await t.get(ref),y=x.data();if(y.status!="waiting"||y.players.length>=y.max)return false;if(!y.players.some(p=>p.uid==uid))y.players.push(pl());t.update(ref,{players:y.players});return true})}
+async function quick(){try{const q=await R().where("pub","==",true).where("status","==","waiting").limit(10).get();
+ for(const d of q.docs){const r=d.data();if(Date.now()-r.t>600000||r.players.length>=r.max)continue;if(await joinDoc(d.ref))return enter(d.id)}}catch(e){}
+ mk(true)}
+async function joinCode(c){if(c.length!=4)return alert("Enter the 4-letter code");
+ try{const q=await R().where("code","==",c).where("status","==","waiting").limit(1).get();if(q.empty)return alert("Room not found or already started");
+  if(await joinDoc(q.docs[0].ref))enter(q.docs[0].id);else alert("Room is full")}catch(e){alert("Could not join: "+e.message)}}
+init();
+</script></body></html>
